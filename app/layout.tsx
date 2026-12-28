@@ -15,7 +15,7 @@ export const viewport: Viewport = { themeColor: "#1d3f94", width: "device-width"
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${baloo.variable} ${tamma.variable}`}>
+    <html lang="en" className={`${baloo.variable} ${tamma.variable}`} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );
