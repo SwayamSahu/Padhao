@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { fixedClips } from "@/lib/fixed-clips";
+import { LANGUAGES } from "@/lib/languages";
+import { LIBRARY } from "@/lib/library";
 import { parseLessonDraft } from "@/lib/lesson-schema";
 import { SAMPLES } from "@/lib/samples";
 import { finishPhrase, judge, nextQuestion, startSession } from "@/lib/session";
 import { blocksToLines, hasEnoughText, splitSentences } from "@/lib/text";
-import { PARENT_LANGS } from "@/lib/types";
+import { PARENT_LANGS, type ParentLang } from "@/lib/types";
 import { decideVerdict, isEmptyAnswer } from "@/lib/verdict";
 
 describe("verdict", () => {
@@ -93,13 +95,35 @@ describe("samples and phrases", () => {
     for (const s of SAMPLES) {
       expect(s.answers).toHaveLength(3);
       for (const a of s.answers) expect(s.lines[a.evidenceLine - 1]).toBeTruthy();
-      for (const l of PARENT_LANGS) expect(s.spoken[l].questions).toHaveLength(3);
+      for (const l of ["hi-IN", "kn-IN", "en-IN"] as const) expect(s.spoken[l].questions).toHaveLength(3);
     }
   });
   it("have unique audio ids and text in the right script", () => {
     const clips = fixedClips();
     expect(new Set(clips.map((c) => c.id)).size).toBe(clips.length);
-    const script = { "hi-IN": /\p{Script=Devanagari}/u, "kn-IN": /\p{Script=Kannada}/u, "en-IN": /[a-z]/i };
+    const script: Record<ParentLang, RegExp> = {
+      "hi-IN": /\p{Script=Devanagari}/u, "kn-IN": /\p{Script=Kannada}/u, "en-IN": /[a-z]/i,
+      "bn-IN": /\p{Script=Bengali}/u, "gu-IN": /\p{Script=Gujarati}/u, "ml-IN": /\p{Script=Malayalam}/u,
+      "mr-IN": /\p{Script=Devanagari}/u, "od-IN": /\p{Script=Oriya}/u, "pa-IN": /\p{Script=Gurmukhi}/u,
+      "ta-IN": /\p{Script=Tamil}/u, "te-IN": /\p{Script=Telugu}/u,
+    };
     for (const c of clips) expect(c.text).toMatch(script[c.lang]);
+  });
+});
+
+describe("expanded library", () => {
+  it("has six substantial original topics with five evidence-linked questions each", () => {
+    expect(LIBRARY).toHaveLength(6);
+    expect(new Set(LIBRARY.map((topic) => topic.id)).size).toBe(LIBRARY.length);
+    for (const topic of LIBRARY) {
+      expect(topic.lines).toHaveLength(topic.kind === "poem" ? 16 : 10);
+      expect(topic.lines.join(" ").split(/\s+/).length).toBeGreaterThan(topic.kind === "poem" ? 70 : 180);
+      expect(topic.questions).toHaveLength(5);
+      for (const question of topic.questions) expect(topic.lines[question.evidenceLine - 1]).toBeTruthy();
+    }
+  });
+  it("offers all eleven languages supported by the full Sarvam voice path", () => {
+    expect(PARENT_LANGS).toHaveLength(11);
+    expect(LANGUAGES.map((language) => language.code)).toEqual(PARENT_LANGS);
   });
 });

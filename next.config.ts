@@ -2,6 +2,15 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   poweredByHeader: false,
+  images: {
+    remotePatterns: [{
+      protocol: "https",
+      hostname: "pub-be6c7008526a4b3bb47c243c33ba983c.r2.dev",
+      port: "",
+      pathname: "/**",
+      search: "",
+    }],
+  },
   async headers() {
     return [
       {

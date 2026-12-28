@@ -85,8 +85,14 @@ async function route(req: Request, state: State): Promise<Reply> {
     return { body: { choices: [{ message: { content: JSON.stringify(LESSON) } }] } };
   }
   if (pathname === "/translate") {
-    if (b.model !== "mayura:v1" || !b.input || b.input.length > 1000) return bad("translate");
-    return { body: { translated_text: `[${b.target_language_code}] ${b.input}` } };
+    if (!b.input || !["mayura:v1", "sarvam-translate:v1"].includes(b.model)
+      || b.input.length > (b.model === "mayura:v1" ? 1000 : 2000)
+      || (b.model === "mayura:v1" && b.output_script !== "fully-native")) return bad("translate");
+    const script: Record<string, string> = {
+      "hi-IN": "अ", "kn-IN": "ಅ", "bn-IN": "অ", "gu-IN": "અ", "ml-IN": "അ",
+      "mr-IN": "अ", "od-IN": "ଅ", "pa-IN": "ਅ", "ta-IN": "அ", "te-IN": "అ",
+    };
+    return { body: { translated_text: `[${b.target_language_code}] ${script[b.target_language_code] ?? ""} ${b.input}` } };
   }
   if (pathname === "/text-to-speech") {
     if (b.model !== "bulbul:v4-flash" || !b.language_code || !b.speaker?.includes("_") || b.text.length > 2500) return bad("tts");

@@ -5,6 +5,14 @@ const VOICE: Record<ParentLang, string> = {
   "hi-IN": "ritu_hi_conversation",
   "kn-IN": "chaitra_kn_conversation",
   "en-IN": "simran_en_conversation",
+  "bn-IN": "roopa_bn_conversational",
+  "gu-IN": "pooja_gu_conversational",
+  "ml-IN": "anagha_ml_companion",
+  "mr-IN": "ishita_mr_conversational",
+  "od-IN": "jyotirmayee_or_edtech",
+  "pa-IN": "anand_pa_conversation",
+  "ta-IN": "meenakshi_ta_narration",
+  "te-IN": "kavitha_te_conversation",
 };
 
 /** Bulbul speaks to the parent, a little slower than normal. Returns MP3 bytes. */

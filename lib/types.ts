@@ -1,13 +1,21 @@
-/** Languages the parent can be coached in. To add one, see README. */
-export const PARENT_LANGS = ["hi-IN", "kn-IN", "en-IN"] as const;
-export type ParentLang = (typeof PARENT_LANGS)[number];
+import { LANGUAGES, type LanguageCode } from "./languages";
+import type { PhraseKey } from "./phrases";
+
+/** Languages supported by every service in the voice coaching path. */
+export const PARENT_LANGS: LanguageCode[] = LANGUAGES.map(({ code }) => code);
+export type ParentLang = LanguageCode;
 
 /** Languages (scripts) of the book page. */
-export const BOOK_LANGS = ["en-IN", "hi-IN", "kn-IN"] as const;
-export type BookLang = (typeof BOOK_LANGS)[number];
+export const BOOK_LANGS: LanguageCode[] = [...PARENT_LANGS];
+export type BookLang = LanguageCode;
 
 /** One thing the phone says. `id` marks fixed audio, `sig` proves we wrote the text. */
 export type Clip = { text: string; lang: ParentLang; id?: string; sig?: string };
+export type LocalePack = {
+  phrases: Record<PhraseKey, Clip>;
+  titles: Record<string, string>;
+  labels: Record<string, string>;
+};
 
 /** What the server needs to judge an answer. Signed, so it can't be swapped. */
 export type Grading =
@@ -24,6 +32,7 @@ export type LessonQuestion = {
 };
 
 export type Lesson = {
+  title?: string;
   lines: string[];
   bookLang: BookLang;
   summary: Clip;

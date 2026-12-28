@@ -1,18 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, checkAnswer, makeLesson } from "@/lib/client/api";
+import Image from "next/image";
+import { ApiError, checkAnswer, getLibraryLesson, getLocale, makeLesson } from "@/lib/client/api";
 import { record, type Recording } from "@/lib/client/recorder";
 import { Voice } from "@/lib/client/voice";
 import { lessonClips } from "@/lib/fixed-clips";
-import { phrase, type PhraseKey } from "@/lib/phrases";
+import { LANGUAGES } from "@/lib/languages";
+import { LIBRARY, type LibraryTopic } from "@/lib/library";
+import { phrase, type BaseLang, type PhraseKey } from "@/lib/phrases";
 import { SAMPLES, sampleLesson, type Sample } from "@/lib/samples";
 import { finishPhrase, judge, nextQuestion, startSession, type Coaching, type Session } from "@/lib/session";
-import type { AnswerResult, BookLang, Clip, ErrorKind, Lesson, ParentLang } from "@/lib/types";
-import { Again, Back, Book, Camera, Home, Mic, Next, Speaker, Star, Stop, StoryArt } from "./Icons";
+import type { AnswerResult, BookLang, Clip, ErrorKind, Lesson, LocalePack, ParentLang } from "@/lib/types";
+import { Again, Back, Book, Camera, Home, Mic, Next, Speaker, Star, Stop } from "./Icons";
 
 type Screen =
   | { name: "language" }
+  | { name: "selecting" }
   | { name: "pick" }
   | { name: "letters" }
   | { name: "preparing" }
@@ -23,16 +27,24 @@ type Screen =
   | { name: "finish" }
   | { name: "problem"; kind: ErrorKind | "no-mic"; back: Screen };
 
-const LANGUAGES: { lang: ParentLang; name: string; letter: string }[] = [
-  { lang: "hi-IN", name: "हिन्दी", letter: "अ" },
-  { lang: "kn-IN", name: "ಕನ್ನಡ", letter: "ಅ" },
-  { lang: "en-IN", name: "English", letter: "A" },
-];
-const LETTERS: { lang: BookLang; letters: string }[] = [
-  { lang: "en-IN", letters: "A b c" },
-  { lang: "hi-IN", letters: "क ख ग" },
-  { lang: "kn-IN", letters: "ಕ ಖ ಗ" },
-];
+const isBaseLang = (language: ParentLang): language is BaseLang =>
+  language === "hi-IN" || language === "kn-IN" || language === "en-IN";
+const subjectKey = { EVS: "evs", Science: "science", "Social Studies": "social", "Language Arts": "languageArts" } as const;
+
+function BookCover({ image, title, category, number }: { image?: string; title: string; category: string; number: number }) {
+  return (
+    <span className={`book-cover${image ? " has-art" : ""}`}>
+      {image && <Image src={image} alt="" fill sizes="(max-width: 480px) 42vw, 200px" className="book-cover-image" />}
+      {!image && <span className="book-cover-number" aria-hidden="true">{String(number).padStart(2, "0")}</span>}
+      <span className="book-cover-shade" aria-hidden="true" />
+      <span className="book-cover-copy">
+        <span className="book-cover-category">{category}</span>
+        <span className="book-cover-title">{title}</span>
+        <span className="book-cover-imprint" aria-hidden="true">Padhao</span>
+      </span>
+    </span>
+  );
+}
 /** Only whoever runs the site can fix these, so say so in plain text for them. */
 const OWNER_HELP: Partial<Record<ErrorKind | "no-mic", string>> = {
   config: "Site owner: add SARVAM_API_KEY to .env.local (or Vercel) and restart.",
@@ -42,6 +54,8 @@ const OWNER_HELP: Partial<Record<ErrorKind | "no-mic", string>> = {
 
 export function Padhao() {
   const [lang, setLang] = useState<ParentLang>("hi-IN");
+  const [locale, setLocale] = useState<LocalePack | null>(null);
+  const [localeError, setLocaleError] = useState(false);
   const [screen, setScreen] = useState<Screen>({ name: "language" });
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [session, setSession] = useState<Session>(startSession(3));
@@ -69,7 +83,7 @@ export function Padhao() {
     lastLines.current = clips;
     void voice.current?.say(clips);
   }, []);
-  const p = (key: PhraseKey, l = lang) => phrase(l, key);
+  const p = (key: PhraseKey): Clip => locale?.phrases[key] ?? phrase("en-IN", key);
 
   function leave() {
     visit.current++;
@@ -84,17 +98,28 @@ export function Padhao() {
     say([p(kind === "no-text" ? "noText" : kind === "no-mic" ? "noMic" : "error")]);
   }
 
-  function chooseLanguage(l: ParentLang) {
+  async function chooseLanguage(l: ParentLang) {
     voice.current?.unlock();
+    leave();
     setLang(l);
-    openPick(l);
-    void voice.current?.prepare([phrase(l, "letters"), phrase(l, "aboutPage"), phrase(l, "readFirst"), phrase(l, "wait")]);
+    setLocale(null);
+    setLocaleError(false);
+    setScreen({ name: "selecting" });
+    try {
+      const pack = await getLocale(l);
+      setLocale(pack);
+      openPick(pack);
+      void voice.current?.prepare([pack.phrases.letters, pack.phrases.aboutPage, pack.phrases.readFirst, pack.phrases.wait]);
+    } catch {
+      setLocaleError(true);
+      setScreen({ name: "language" });
+    }
   }
-  function openPick(l = lang) {
+  function openPick(pack = locale) {
     leave();
     setLesson(null);
     setScreen({ name: "pick" });
-    say([phrase(l, "welcome")]);
+    say([pack?.phrases.welcome ?? phrase("en-IN", "welcome")]);
   }
   function openLetters() {
     leave();
@@ -115,9 +140,22 @@ export function Padhao() {
     ]);
   }
 
-  function openSample(s: Sample) {
+  function openSample(s: Sample, baseLang: BaseLang) {
     leave();
-    openLesson(sampleLesson(s, lang));
+    openLesson(sampleLesson(s, baseLang));
+  }
+
+  async function openLibrary(topic: LibraryTopic) {
+    leave();
+    const mine = visit.current;
+    setScreen({ name: "preparing" });
+    say([p("wait")]);
+    try {
+      const made = await getLibraryLesson(topic.id, lang);
+      if (mine === visit.current) openLesson(made);
+    } catch (e) {
+      if (mine === visit.current) problem(e instanceof ApiError ? e.kind : "failed", { name: "pick" });
+    }
   }
 
   async function openPhoto(photo: File, bookLang: BookLang) {
@@ -198,6 +236,7 @@ export function Padhao() {
 
   function goBackFromProblem(back: Screen) {
     if (back.name === "letters") return openLetters();
+    if (back.name === "pick") return openPick();
     setScreen(back);
     say([p("askChild"), lesson!.questions[session.index].ask, p("record")]);
   }
@@ -214,28 +253,50 @@ export function Padhao() {
         <>
           <h1 className="brand">Padhao</h1>
           <p className="tagline">She can&rsquo;t read this page. Tonight, she&rsquo;s the teacher.</p>
-          <div className="tiles">
+          <div className="tiles language-grid">
             {LANGUAGES.map((l) => (
-              <button key={l.lang} className="tile" lang={l.lang} onClick={() => chooseLanguage(l.lang)}>
-                <span className="letter" aria-hidden="true">{l.letter}</span>{l.name}
+              <button key={l.code} className={`tile language-tile${l.code === "en-IN" ? " language-english" : ""}`} lang={l.code} onClick={() => void chooseLanguage(l.code)}>
+                <span className="language-native">{l.name}</span>
+                <span className="language-english-name" lang="en">{l.code === "en-IN" ? l.letters : l.englishName}</span>
               </button>
             ))}
           </div>
+          {localeError && <p className="owner" role="alert">Could not load that language. Please try again.</p>}
         </>
       );
+      break;
+
+    case "selecting":
+      body = <div className="reading" role="status" aria-label="Loading language"><Book /></div>;
       break;
 
     case "pick":
       body = (
         <>
           <button className="round camera" onClick={openLetters} aria-label="Take a photo of a page"><Camera /></button>
+          <h2 className="library-heading">{locale?.labels.lessons ?? "Lessons and poems"}</h2>
           <div className="stories">
-            {SAMPLES.map((s) => (
-              <button key={s.id} className="story" lang={s.bookLang} onClick={() => openSample(s)}>
-                <StoryArt id={s.id} /><span>{s.title}</span>
+            {LIBRARY.map((topic, index) => (
+              <button key={topic.id} className="story" lang={lang} onClick={() => void openLibrary(topic)}>
+                <BookCover
+                  image={topic.image}
+                  title={locale?.titles[topic.id] ?? topic.title}
+                  category={`${locale?.labels[topic.kind] ?? topic.kind} · ${topic.subject === "Language Arts" ? LANGUAGES.find((item) => item.code === lang)?.name : locale?.labels[subjectKey[topic.subject]] ?? topic.subject}`}
+                  number={index + 1}
+                />
               </button>
             ))}
           </div>
+          {isBaseLang(lang) && <>
+            <h2 className="library-heading">{locale?.labels.shortStories ?? "Short stories"}</h2>
+            <div className="stories stories-single">
+              {SAMPLES.filter((sample) => sample.bookLang === lang).map((sample, index) => (
+                <button key={sample.id} className="story" lang={lang} onClick={() => openSample(sample, lang)}>
+                  <BookCover image={sample.image} title={sample.title} category={locale?.labels.story ?? "Story"} number={index + 7} />
+                </button>
+              ))}
+            </div>
+          </>}
         </>
       );
       break;
@@ -243,11 +304,11 @@ export function Padhao() {
     case "letters":
       body = (
         <div className="tiles">
-          {LETTERS.map((b) => (
-            <label key={b.lang} className="tile letters" lang={b.lang}>
+          {LANGUAGES.map((b) => (
+            <label key={b.code} className="tile letters" lang={b.code}>
               <input type="file" accept="image/*" capture="environment" aria-label={`Photograph a page with ${b.letters}`}
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void openPhoto(f, b.lang); }} />
-              <span>{b.letters}</span><Camera />
+                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void openPhoto(f, b.code); }} />
+              <span><small>{b.name}</small>{b.letters}</span><Camera />
             </label>
           ))}
         </div>
@@ -261,6 +322,7 @@ export function Padhao() {
     case "intro":
       body = lesson && (
         <>
+          {lesson.title && <h2 className="lesson-title">{lesson.title}</h2>}
           <div className="page" lang={bookLang}>{lesson.lines.map((l, i) => <p key={i}>{l}</p>)}</div>
           {caption(lesson.summary)}
           <button className="round go" onClick={() => askQuestion(session)} aria-label="My child has read the page"><Next /></button>
@@ -330,7 +392,7 @@ export function Padhao() {
   const inSession = screen.name === "ask" || screen.name === "checking" || screen.name === "settled";
   return (
     <main className="notebook" data-screen={screen.name}>
-      {screen.name !== "language" && (
+      {screen.name !== "language" && screen.name !== "selecting" && (
         <header>
           <button className="small" aria-label="Go back"
             onClick={() => { if (screen.name === "pick") { leave(); setScreen({ name: "language" }); } else openPick(); }}><Back /></button>

@@ -36,6 +36,15 @@ section { flex: 1; display: flex; flex-direction: column; align-items: center; j
 
 .brand { font-size: 3.75rem; line-height: 1; color: var(--blue); font-weight: 800; }
 .tagline { text-align: center; max-width: 18rem; background: #fff; }
+.notebook[data-screen="language"] section, .notebook[data-screen="pick"] section,
+.notebook[data-screen="letters"] section { justify-content: flex-start; }
+.notebook[data-screen="language"] section { gap: .8rem; padding-top: .5rem; }
+.notebook[data-screen="language"] .brand { font-size: 3.25rem; }
+.notebook[data-screen="intro"] { height: 100dvh; }
+.notebook[data-screen="intro"] section { min-height: 0; gap: .75rem; padding: .65rem 0 .25rem; }
+.notebook[data-screen="intro"] .lesson-title { flex: none; }
+.notebook[data-screen="intro"] .page { flex: 1 1 auto; min-height: 6rem; max-height: 52dvh; overscroll-behavior: contain; }
+.notebook[data-screen="intro"] .caption { flex: none; max-height: 7.5rem; overflow-y: auto; overscroll-behavior: contain; }
 
 .tiles { width: 100%; display: grid; gap: 1rem; }
 .tile {
@@ -44,7 +53,14 @@ section { flex: 1; display: flex; flex-direction: column; align-items: center; j
 }
 .tile:active, .story:active { background: #eaf1fd; }
 .letter { width: 3.5rem; height: 3.5rem; display: grid; place-items: center; background: var(--blue); color: #fff; border-radius: .6rem; font-size: 2rem; }
-.letters { justify-content: space-between; font-size: 2.5rem; }
+.language-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.language-tile { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: .1rem; min-width: 0; min-height: 4.65rem; padding: .5rem .75rem; background: #f4f7ff; line-height: 1.15; }
+.language-native { max-width: 100%; font-size: 1.35rem; overflow-wrap: anywhere; }
+.language-english-name { font-size: .95rem; font-weight: 600; color: var(--soft); }
+.language-english { grid-column: 1 / -1; background: var(--blue); color: #fff; }
+.language-english .language-english-name { color: #e5edff; }
+.letters { justify-content: space-between; font-size: 2rem; }
+.letters small { display: block; font-size: .95rem; line-height: 1.2; color: var(--soft); }
 .letters svg { width: 2.5rem; color: var(--blue); }
 .letters input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 0; }
 
@@ -52,14 +68,27 @@ section { flex: 1; display: flex; flex-direction: column; align-items: center; j
 .round:active { transform: scale(.95); }
 .round svg { width: 52%; }
 .camera { width: 10rem; height: 10rem; background: var(--blue); }
+.notebook[data-screen="pick"] .camera { width: 7rem; height: 7rem; }
 .go { background: var(--green); width: 6rem; height: 6rem; }
 .mic { background: var(--blue); width: 9rem; height: 9rem; }
 .mic.live { background: var(--red); animation: pulse 1.3s infinite; }
 @keyframes pulse { from { box-shadow: 0 0 0 0 rgb(207 48 48 / .45); } to { box-shadow: 0 0 0 1.75rem rgb(207 48 48 / 0); } }
 
-.stories { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
-.story { background: #fff; border: 2px solid var(--blue); border-radius: .9rem; padding: 0 0 .4rem; overflow: hidden; font-size: .875rem; font-weight: 600; line-height: 1.25; }
-.story svg { display: block; width: 100%; margin-bottom: .4rem; }
+.library-heading { width: 100%; padding: .15rem .4rem; background: #fff; color: var(--blue); font-size: 1.3rem; line-height: 1.2; }
+.notebook[data-screen="pick"] section { gap: 1rem; }
+.stories { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; align-items: start; }
+.stories-single { grid-template-columns: minmax(0, 12rem); justify-content: center; }
+.story { display: block; min-width: 0; width: 100%; text-align: left; border-radius: .3rem .65rem .65rem .3rem; box-shadow: 3px 5px 0 #bcc9dd; }
+.book-cover { position: relative; display: block; width: 100%; aspect-ratio: 2 / 3; overflow: hidden; border: 2px solid #16377f; border-radius: .3rem .65rem .65rem .3rem; background: linear-gradient(150deg, #90b9dc, #335690 55%, #16275c); color: white; isolation: isolate; }
+.book-cover::before { position: absolute; inset: 0 auto 0 0; z-index: 3; width: .45rem; background: linear-gradient(90deg, rgb(0 0 0 / .22), rgb(255 255 255 / .18), transparent); content: ""; pointer-events: none; }
+.book-cover-image { object-fit: cover; object-position: center; }
+.book-cover-shade { position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgb(12 33 67 / .42), transparent 25%, transparent 42%, rgb(10 28 58 / .72) 78%, rgb(10 28 58 / .9)); }
+.book-cover-number { position: absolute; inset: 25% 0 auto; text-align: center; font-family: Georgia, serif; font-size: 4rem; line-height: 1; opacity: .75; }
+.book-cover-copy { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: flex-end; gap: .45rem; padding: .75rem .7rem .65rem .9rem; text-shadow: 0 1px 4px rgb(0 0 0 / .6); }
+.book-cover-category { align-self: flex-start; margin-bottom: auto; font-size: .62rem; font-weight: 800; line-height: 1.2; letter-spacing: .06em; text-transform: uppercase; }
+.book-cover-title { display: block; font-size: clamp(.93rem, 3.7vw, 1.2rem); font-weight: 800; line-height: 1.16; overflow-wrap: anywhere; }
+.book-cover-imprint { display: block; border-top: 1px solid rgb(255 255 255 / .5); padding-top: .25rem; font-size: .65rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.lesson-title { width: 100%; background: #fff; color: var(--blue); font-size: 1.35rem; line-height: 1.25; }
 
 .small { width: 3.25rem; height: 3.25rem; display: grid; place-items: center; color: var(--blue); background: #fff; border: 2px solid var(--blue); border-radius: 50%; }
 .small svg { width: 1.6rem; }
@@ -96,3 +125,9 @@ section { flex: 1; display: flex; flex-direction: column; align-items: center; j
 .debug { font-size: .85rem; background: var(--ink); color: #fff; padding: .5rem .75rem; border-radius: .5rem; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+@media (max-height: 600px) {
+  .notebook[data-screen="intro"] section { gap: .5rem; padding: .25rem 0; }
+  .notebook[data-screen="intro"] .go { width: 4.5rem; height: 4.5rem; }
+  .notebook[data-screen="intro"] .page { min-height: 5rem; }
+  .notebook[data-screen="intro"] .caption { max-height: 5rem; font-size: .95rem; }
+}

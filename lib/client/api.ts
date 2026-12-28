@@ -1,4 +1,4 @@
-import type { AnswerResult, BookLang, ErrorKind, Grading, Lesson, ParentLang } from "../types";
+import type { AnswerResult, BookLang, ErrorKind, Grading, Lesson, LocalePack, ParentLang } from "../types";
 
 export class ApiError extends Error {
   constructor(readonly kind: ErrorKind) { super(kind); }
@@ -14,6 +14,12 @@ async function call(path: string, init?: RequestInit): Promise<Response> {
 const post = (body: unknown): RequestInit => ({
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
+
+export const getLocale = async (lang: ParentLang): Promise<LocalePack> =>
+  (await call(`/api/locale?lang=${encodeURIComponent(lang)}`)).json();
+
+export const getLibraryLesson = async (id: string, lang: ParentLang): Promise<Lesson> =>
+  (await call("/api/library", post({ id, lang }))).json();
 
 /** Phone photos are huge. Shrink to what OCR needs, and well under the upload limit. */
 async function shrink(photo: File): Promise<Blob> {

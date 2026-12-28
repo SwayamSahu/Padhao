@@ -1,12 +1,14 @@
-import type { Clip, ParentLang } from "./types";
+import type { Clip } from "./types";
+
+export type BaseLang = "hi-IN" | "kn-IN" | "en-IN";
 
 /**
  * Everything the phone says that isn't about a particular page.
  * No line assumes the child is a boy or a girl.
  */
-const PHRASES = {
+export const PHRASES = {
   "hi-IN": {
-    welcome: "नमस्ते! किताब के पन्ने की फ़ोटो लेने के लिए कैमरा छुइए। या नीचे किसी कहानी की तस्वीर छुइए।",
+    welcome: "नमस्ते! किताब के पन्ने की फ़ोटो लेने के लिए कैमरा छुइए। या नीचे कोई पाठ, कविता या कहानी चुनिए।",
     letters: "किताब के अक्षर इनमें से किसके जैसे दिखते हैं? वही बटन छुइए, फिर पूरे पन्ने की साफ़ फ़ोटो लीजिए।",
     wait: "मैं पन्ना पढ़ रही हूँ। थोड़ा रुकिए।",
     aboutPage: "इस पन्ने में यह बात है।",
@@ -27,7 +29,7 @@ const PHRASES = {
     error: "कुछ गड़बड़ हो गई। थोड़ी देर में फिर कोशिश कीजिए।",
   },
   "kn-IN": {
-    welcome: "ನಮಸ್ಕಾರ! ಪುಸ್ತಕದ ಪುಟದ ಫೋಟೋ ತೆಗೆಯಲು ಕ್ಯಾಮೆರಾ ಒತ್ತಿ. ಅಥವಾ ಕೆಳಗಿರುವ ಯಾವುದಾದರೂ ಕಥೆಯ ಚಿತ್ರ ಒತ್ತಿ.",
+    welcome: "ನಮಸ್ಕಾರ! ಪುಸ್ತಕದ ಪುಟದ ಫೋಟೋ ತೆಗೆಯಲು ಕ್ಯಾಮೆರಾ ಒತ್ತಿ. ಅಥವಾ ಕೆಳಗೆ ಪಾಠ, ಕವಿತೆ ಅಥವಾ ಕಥೆಯನ್ನು ಆರಿಸಿ.",
     letters: "ಪುಸ್ತಕದ ಅಕ್ಷರಗಳು ಇವುಗಳಲ್ಲಿ ಯಾವುದರ ತರಹ ಕಾಣುತ್ತವೆ? ಅದೇ ಗುಂಡಿ ಒತ್ತಿ. ಆಮೇಲೆ ಇಡೀ ಪುಟದ ಫೋಟೋ ತೆಗೆಯಿರಿ.",
     wait: "ನಾನು ಪುಟ ಓದುತ್ತಿದ್ದೇನೆ. ಸ್ವಲ್ಪ ಕಾಯಿರಿ.",
     aboutPage: "ಈ ಪುಟದಲ್ಲಿ ಹೀಗಿದೆ.",
@@ -48,7 +50,7 @@ const PHRASES = {
     error: "ಏನೋ ತೊಂದರೆ ಆಯಿತು. ಸ್ವಲ್ಪ ಹೊತ್ತಿನ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   },
   "en-IN": {
-    welcome: "Hello! Touch the camera to take a photo of a book page. Or touch one of the story pictures below.",
+    welcome: "Hello! Touch the camera to photograph a book page, or choose a lesson, poem, or story below.",
     letters: "Which of these looks like the letters in the book? Touch that one, then take a clear photo of the whole page.",
     wait: "I am reading the page. Please wait a moment.",
     aboutPage: "Here is what this page says.",
@@ -68,11 +70,11 @@ const PHRASES = {
     noMic: "The microphone did not start. If the phone asks, please allow it.",
     error: "Something went wrong. Please try again in a little while.",
   },
-} satisfies Record<ParentLang, Record<string, string>>;
+} satisfies Record<BaseLang, Record<string, string>>;
 
 export type PhraseKey = keyof (typeof PHRASES)["en-IN"];
 
-export const phrase = (lang: ParentLang, key: PhraseKey): Clip => ({
+export const phrase = (lang: BaseLang, key: PhraseKey): Clip => ({
   text: PHRASES[lang][key], lang, id: `${lang}-${key}`,
 });
 

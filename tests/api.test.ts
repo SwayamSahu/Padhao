@@ -2,6 +2,8 @@ import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as answer } from "@/app/api/answer/route";
 import { POST as lesson } from "@/app/api/lesson/route";
+import { POST as library } from "@/app/api/library/route";
+import { GET as locale } from "@/app/api/locale/route";
 import { POST as start } from "@/app/api/page/start/route";
 import { GET as status } from "@/app/api/page/status/route";
 import { POST as speak } from "@/app/api/speak/route";
@@ -47,13 +49,41 @@ describe("photo to lesson", () => {
     const l = await photoLesson();
     expect(l.lines).toEqual(["The Seed", "Sita planted a small seed.", "She gave it water every morning.", "After ten days a green leaf came out."]);
     expect(l.questions).toHaveLength(3);
-    expect(l.questions[0].ask.text).toBe("[kn-IN] What did Sita plant?");
+    expect(l.questions[0].ask.text).toBe("[kn-IN] ಅ What did Sita plant?");
   });
   it("rejects anything that isn't a photo", async () => {
     const f = new FormData();
     f.append("image", new File(["x"], "p.txt", { type: "text/plain" }));
     f.append("bookLang", "en-IN");
     expect((await start(new Request("http://x/", { method: "POST", body: f }))).status).toBe(400);
+  });
+});
+
+describe("expanded library", () => {
+  it("returns a full English lesson with signed speech and grading", async () => {
+    const res = await library(json({ id: "bird-migration", lang: "en-IN" }));
+    expect(res.status).toBe(200);
+    const item = await res.json() as Lesson;
+    expect(item.lines).toHaveLength(10);
+    expect(item.questions).toHaveLength(3);
+    expect((await speak(json(item.summary))).status).toBe(200);
+    expect((await says(item.questions[0].grading)).status).toBe(200);
+  });
+  it("translates the selected language and keeps evidence line alignment", async () => {
+    const pack = await (await locale(new Request("http://x/?lang=bn-IN"))).json();
+    expect(pack.phrases.welcome.lang).toBe("bn-IN");
+    expect((await speak(json(pack.phrases.welcome))).status).toBe(200);
+    const res = await library(json({ id: "amazing-energy", lang: "bn-IN" }));
+    expect(res.status).toBe(200);
+    const item = await res.json() as Lesson;
+    expect(item.bookLang).toBe("bn-IN");
+    expect(item.lines).toHaveLength(10);
+    expect(item.lines[item.questions[0].evidenceLine - 1]).toContain("bn-IN");
+    expect((await says(item.questions[0].grading)).status).toBe(200);
+  });
+  it("rejects unknown lessons and unsupported languages", async () => {
+    expect((await library(json({ id: "unknown", lang: "en-IN" }))).status).toBe(400);
+    expect((await locale(new Request("http://x/?lang=fr-FR"))).status).toBe(400);
   });
 });
 

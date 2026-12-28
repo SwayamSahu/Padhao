@@ -1,14 +1,17 @@
-import type { BookLang, Clip, Lesson, ParentLang } from "./types";
+import type { BookLang, Clip, Lesson } from "./types";
+import type { BaseLang } from "./phrases";
+import { COVER_IMAGES } from "./covers";
 
 type Spoken = { summary: string; questions: { ask: string; reveal: string; learned: string }[] };
 export type Sample = {
   id: string;
   bookLang: BookLang;
   title: string;
+  image?: string;
   lines: string[];
   /** What Prism checks against, in English. */
   answers: { question: string; expected: string; evidenceLine: number }[];
-  spoken: Record<ParentLang, Spoken>;
+  spoken: Record<BaseLang, Spoken>;
 };
 
 /** Original stories, so judges can try the app without a book. */
@@ -17,6 +20,7 @@ export const SAMPLES: Sample[] = [
     id: "kite",
     bookLang: "en-IN",
     title: "The Red Kite",
+    image: COVER_IMAGES.kite,
     lines: [
       "Meera's red kite was stuck in a mango tree.",
       "She pulled the string, but the kite did not move.",
@@ -60,6 +64,7 @@ export const SAMPLES: Sample[] = [
     id: "bird",
     bookLang: "hi-IN",
     title: "प्यासी चिड़िया",
+    image: COVER_IMAGES.bird,
     lines: [
       "गर्मी के दिन एक छोटी चिड़िया बहुत प्यासी थी।",
       "वह नल पर बैठी, पर नल में पानी नहीं था।",
@@ -103,6 +108,7 @@ export const SAMPLES: Sample[] = [
     id: "pumpkin",
     bookLang: "kn-IN",
     title: "ಅಜ್ಜಿಯ ತೋಟ",
+    image: COVER_IMAGES.pumpkin,
     lines: [
       "ಅಜ್ಜಿಯ ತೋಟದಲ್ಲಿ ಒಂದು ದೊಡ್ಡ ಕುಂಬಳಕಾಯಿ ಬೆಳೆಯಿತು.",
       "ರವಿ ಅದನ್ನು ಎತ್ತಲು ಹೋದ, ಆದರೆ ಅದು ತುಂಬಾ ಭಾರವಾಗಿತ್ತು.",
@@ -146,10 +152,11 @@ export const SAMPLES: Sample[] = [
 
 export const findSample = (id: string) => SAMPLES.find((s) => s.id === id);
 
-export function sampleLesson(sample: Sample, lang: ParentLang): Lesson {
+export function sampleLesson(sample: Sample, lang: BaseLang): Lesson {
   const spoken = sample.spoken[lang];
   const clip = (text: string, part: string): Clip => ({ text, lang, id: `${lang}-${sample.id}-${part}` });
   return {
+    title: sample.title,
     lines: sample.lines,
     bookLang: sample.bookLang,
     summary: clip(spoken.summary, "summary"),
