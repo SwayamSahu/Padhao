@@ -3,7 +3,7 @@ import type { Verdict } from "./types";
 export type Outcome = "understood" | "missed" | "unclear";
 
 /** What the phone tells the parent to do after an answer. */
-export type Coaching = "praise" | "reread" | "explain" | "reveal";
+export type Coaching = "praise" | "hint" | "reread" | "explain" | "reveal";
 
 export type Session = {
   index: number;
@@ -18,15 +18,17 @@ export const startSession = (total: number): Session => ({
 });
 
 /**
- * One re-read if the answer was wrong, one re-explain if it was unclear.
- * The second time the same thing happens, the phone shares the answer and moves on.
+ * A wrong answer gets a clue (when there is one), then a re-read. An unclear one gets
+ * a re-explain. After that the phone shares the answer and moves on.
  */
-export function judge(s: Session, verdict: Verdict): { session: Session; coaching: Coaching } {
+export function judge(s: Session, verdict: Verdict, hasHint = false): { session: Session; coaching: Coaching } {
   if (verdict === "correct") return { session: settle(s, "understood"), coaching: "praise" };
-  if (!s.tried.includes(verdict)) {
+  const before = s.tried.filter((v) => v === verdict).length;
+  const hinting = hasHint && verdict === "incorrect";
+  if (before < (hinting ? 2 : 1)) {
     return {
       session: { ...s, tried: [...s.tried, verdict] },
-      coaching: verdict === "incorrect" ? "reread" : "explain",
+      coaching: verdict !== "incorrect" ? "explain" : hinting && before === 0 ? "hint" : "reread",
     };
   }
   return { session: settle(s, verdict === "incorrect" ? "missed" : "unclear"), coaching: "reveal" };

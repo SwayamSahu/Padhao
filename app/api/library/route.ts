@@ -2,10 +2,12 @@ import { findLibraryTopic } from "@/lib/library";
 import { localizedTopic } from "@/lib/server/localize";
 import { overLimit } from "@/lib/server/limit";
 import { fail, handle } from "@/lib/server/respond";
-import { gradingParts, sign, speechParts } from "@/lib/server/sign";
-import { PARENT_LANGS, type Clip, type Lesson, type ParentLang } from "@/lib/types";
+import { signedClip } from "@/lib/server/clip";
+import { gradingParts, sign } from "@/lib/server/sign";
+import { PARENT_LANGS, type Lesson, type ParentLang } from "@/lib/types";
 
 export const maxDuration = 60;
+const MAIN_QUESTIONS = 3;
 
 export const POST = (req: Request) => handle(async () => {
   const body = await req.json().catch(() => null) as { id?: unknown; lang?: unknown } | null;
@@ -14,12 +16,12 @@ export const POST = (req: Request) => handle(async () => {
   if (overLimit(req, "library", 30)) return fail("busy");
   const lang = body.lang as ParentLang;
   const translated = await localizedTopic(topic, lang);
-  const clip = (text: string): Clip => ({ text, lang, sig: sign(...speechParts(lang, text)) });
-  const questions = topic.questions.slice(0, 3).map((original, index) => {
+  const clip = (text: string) => signedClip(lang, text);
+  const questions = topic.questions.map((original, index) => {
     const spoken = translated.questions[index];
     const grading = { lines: topic.lines, question: original.question, expected: original.expected };
     return {
-      ask: clip(spoken.question), reveal: clip(spoken.reveal), learned: clip(spoken.learned),
+      ask: clip(spoken.question), hint: clip(spoken.hint), reveal: clip(spoken.reveal), learned: clip(spoken.learned),
       evidenceLine: original.evidenceLine,
       grading: { kind: "page" as const, ...grading, sig: sign(...gradingParts(grading)) },
     };
@@ -27,8 +29,10 @@ export const POST = (req: Request) => handle(async () => {
   return Response.json({
     title: translated.title,
     lines: translated.lines,
+    lineClips: translated.lines.map(clip),
     bookLang: lang,
     summary: clip(translated.summary),
-    questions,
+    questions: questions.slice(0, MAIN_QUESTIONS),
+    bonus: questions.slice(MAIN_QUESTIONS),
   } satisfies Lesson);
 });

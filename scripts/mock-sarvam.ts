@@ -26,9 +26,9 @@ const PAGE = {
 const LESSON = {
   summary: "Sita planted a seed and watered it every day. Soon a green leaf came out.",
   questions: [
-    { question: "What did Sita plant?", expected_answer: "A small seed", evidence_line: 2, reveal: "Sita planted a small seed.", learned: "Your child understood what Sita planted." },
-    { question: "When did Sita water the seed?", expected_answer: "Every morning", evidence_line: 3, reveal: "Sita watered it every morning.", learned: "Your child understood when Sita watered it." },
-    { question: "What came out after ten days?", expected_answer: "A green leaf", evidence_line: 4, reveal: "A green leaf came out.", learned: "Your child understood what grew." },
+    { question: "What did Sita plant?", expected_answer: "A small seed", evidence_line: 2, hint: "It is very tiny.", reveal: "Sita planted a small seed.", learned: "Your child understood what Sita planted." },
+    { question: "When did Sita water the seed?", expected_answer: "Every morning", evidence_line: 3, hint: "Think about when you wake up.", reveal: "Sita watered it every morning.", learned: "Your child understood when Sita watered it." },
+    { question: "What came out after ten days?", expected_answer: "A green leaf", evidence_line: 4, hint: "Look at the colour of plants.", reveal: "A green leaf came out.", learned: "Your child understood what grew." },
   ],
 };
 
@@ -82,7 +82,10 @@ async function route(req: Request, state: State): Promise<Reply> {
   const b = await req.json() as any;
   if (pathname === "/v2/chat/completions") {
     if (b.model !== "sarvam-105b" || !b.max_tokens || !b.response_format?.json_schema?.strict) return bad("chat");
-    return { body: { choices: [{ message: { content: JSON.stringify(LESSON) } }] } };
+    const teacher = !String(b.messages[1].content).includes("offtopic")
+      ? { on_page: true, answer: "A seed is a tiny thing that grows into a plant." } : { on_page: false, answer: "" };
+    const content = JSON.stringify(b.response_format.json_schema.name === "teacher" ? teacher : LESSON);
+    return { body: { choices: [{ message: { content } }] } };
   }
   if (pathname === "/translate") {
     if (!b.input || !["mayura:v1", "sarvam-translate:v1"].includes(b.model)

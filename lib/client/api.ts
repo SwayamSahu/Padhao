@@ -1,11 +1,16 @@
-import type { AnswerResult, BookLang, ErrorKind, Grading, Lesson, LocalePack, ParentLang } from "../types";
+import type { AnswerResult, BookLang, Clip, ErrorKind, Grading, Lesson, LocalePack, ParentLang, ReadingResult, TeacherAnswer } from "../types";
+
+/** What can go wrong as seen from the phone: a server reply, or no connection at all. */
+export type Trouble = ErrorKind | "offline";
+/** Steps of reading a photographed page, shown while the parent waits. */
+export type Stage = 0 | 1 | 2;
 
 export class ApiError extends Error {
-  constructor(readonly kind: ErrorKind) { super(kind); }
+  constructor(readonly kind: Trouble) { super(kind); }
 }
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(path, init).catch(() => { throw new ApiError("failed"); });
+  const res = await fetch(path, init).catch(() => { throw new ApiError("offline"); });
   if (res.ok) return res;
   const body = await res.json().catch(() => null) as { error?: ErrorKind } | null;
   throw new ApiError(body?.error ?? "failed");
@@ -39,12 +44,15 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Photo -> lesson. Document AI is a background job, so poll until the page is read. */
 export async function makeLesson(
   photo: File, bookLang: BookLang, parentLang: ParentLang, cancelled: () => boolean,
+  onStage: (stage: Stage) => void = () => {},
 ): Promise<Lesson> {
+  onStage(0);
   const form = new FormData();
   form.append("image", await shrink(photo), "page.jpg");
   form.append("bookLang", bookLang);
   const { jobId } = await (await call("/api/page/start", { method: "POST", body: form })).json();
 
+  onStage(1);
   for (const deadline = Date.now() + 150_000; ;) {
     await wait(2000);
     if (cancelled()) throw new ApiError("failed");
@@ -53,6 +61,7 @@ export async function makeLesson(
     if (state === "failed") throw new ApiError("no-text");
     if (Date.now() > deadline) throw new ApiError("failed");
   }
+  onStage(2);
   return (await call("/api/lesson", post({ jobId, bookLang, parentLang }))).json();
 }
 
@@ -61,6 +70,24 @@ export async function checkAnswer(audio: Blob, grading: Grading): Promise<Answer
   form.append("audio", audio, "answer");
   form.append("grading", JSON.stringify(grading));
   return (await call("/api/answer", { method: "POST", body: form })).json();
+}
+
+/** Checks one sentence the child read aloud. `part` is its place within the line. */
+export async function checkReading(audio: Blob, line: Clip, part: number): Promise<ReadingResult> {
+  const form = new FormData();
+  form.append("audio", audio, "reading");
+  form.append("line", JSON.stringify(line));
+  form.append("part", String(part));
+  return (await call("/api/read", { method: "POST", body: form })).json();
+}
+
+/** Any question of the lesson carries its whole page, so one is enough to ask about it. */
+export async function askTeacher(audio: Blob, grading: Grading, lang: ParentLang): Promise<TeacherAnswer> {
+  const form = new FormData();
+  form.append("audio", audio, "question");
+  form.append("grading", JSON.stringify(grading));
+  form.append("lang", lang);
+  return (await call("/api/ask", { method: "POST", body: form })).json();
 }
 
 export const fetchSpeech = async (clip: unknown): Promise<Blob> => (await call("/api/speak", post(clip))).blob();

@@ -1,7 +1,7 @@
 /**
  * Walks the real app in Chrome as a parent would, against the mock Sarvam server.
  *   npm run build && npm run e2e
- * Screenshots land in e2e-shots/. The three walks run side by side.
+ * Screenshots land in e2e-shots/. The walks run side by side.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -9,7 +9,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium, type Page } from "playwright-core";
 import { startMock } from "./mock-sarvam";
 
-const LIMIT_S = 60;
+const LIMIT_S = 120;
 const env = (i: number) => ({ app: `http://localhost:${3210 + i}`, mock: `http://localhost:${4020 + i}` });
 
 /** An app server and a mock of its own, so walks can't disturb each other. */
@@ -69,6 +69,8 @@ const open = async (url: string, lang: string, permissions = ["microphone"]) => 
   const spoken: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("request", (r) => { if (r.url().endsWith("/api/speak")) spoken.push(r.postDataJSON().text); });
+  // Recordings made with a real key must not change what the walks see.
+  await page.route("**/audio/manifest.json", (r) => r.fulfill({ json: {} }));
   await page.goto(`${url}/?debug`);
   assert.equal(await page.locator(".language-grid .language-tile").count(), 11);
   assert.match(await page.locator(".language-grid").innerText(), /ಕನ್ನಡ\s+Kannada/);
@@ -109,7 +111,8 @@ async function sampleStory(app: string, mock: string) {
   await childSays(page, mock, "mumble", "problem");
   await shot(page, "8-problem");
   await page.getByLabel("Try again").click();
-  await childSays(page, mock, "", "settled");
+  // The same recording is sent again, so the child need not repeat it.
+  await screen(page, "settled");
   await shot(page, "9-reveal");
   await page.getByLabel("Next").click();
   await screen(page, "finish");
@@ -129,7 +132,12 @@ async function photoPage(app: string, mock: string) {
   await screen(page, "letters");
   await shot(page, "11-letters");
   await page.locator('input[type="file"]').first().setInputFiles("tests/fixtures/page.png");
+  await screen(page, "preview");
+  assert.equal(await page.locator(".photo.unclear").count(), 0, "a clean page should not be called unclear");
+  await shot(page, "11b-preview");
+  await page.getByLabel("Use this photo").click();
   await screen(page, "preparing");
+  await page.waitForSelector(".steps .now");
   await shot(page, "12-preparing");
   await screen(page, "intro");
   assert.match(await page.locator(".page").innerText(), /Sita planted a small seed/);
@@ -137,9 +145,22 @@ async function photoPage(app: string, mock: string) {
   await page.getByLabel("My child has read the page").click();
   await childSays(page, mock, "a seed", "settled");
   assert.equal(await page.locator(".praise").count(), 1);
+  // The page is kept on the phone, and the book's language comes first next time.
+  await page.getByLabel("Go back").click();
+  await screen(page, "pick");
+  assert.equal(await page.locator(".my-pages .story").count(), 1);
+  await page.getByLabel("Take a photo of a page").click();
+  await page.waitForSelector(".letters.now", { timeout: 10_000 });
+  // A lost connection keeps the photo, and Try again sends it.
+  await page.locator('input[type="file"]').first().setInputFiles("tests/fixtures/page.png");
+  await page.route("**/api/page/start", (r) => r.abort(), { times: 1 });
+  await page.getByLabel("Use this photo").click();
+  await screen(page, "problem");
+  await page.getByLabel("Try again").click();
+  await screen(page, "intro");
   assert.deepEqual(errors, []);
   await close();
-  console.log("PASS  photographed page in Kannada");
+  console.log("PASS  photographed page in Kannada, kept, and sent again after a lost connection");
 }
 async function micRefused(app: string, mock: string) {
   const { page, close } = await open(app, "English");
@@ -190,7 +211,105 @@ async function tamilLibrary(app: string, mock: string) {
   console.log("PASS  Tamil language selection and full translated library lesson");
 }
 
-const results = await Promise.allSettled([sampleStory, photoPage, micRefused, tamilLibrary].map(async (walk, i) => {
+async function readAskShare(app: string, mock: string) {
+  const { page, errors, spoken, close } = await open(app, "English");
+  await page.getByRole("button", { name: "Bird Migration" }).click();
+  await screen(page, "intro");
+  await page.getByLabel("Read slowly").click();
+  await page.getByLabel("Read the page to us").click();
+  await page.waitForSelector(".page p.now");
+  await shot(page, "15-read-to-me");
+  await page.getByLabel("Stop reading").click();
+  assert.equal(await page.locator(".page p.now").count(), 0);
+
+  await page.getByLabel("Listen to my child read").click();
+  await screen(page, "reading");
+  await queue(mock, { transcripts: ["one cool"] });
+  const speakLine = async () => {
+    await page.getByLabel("Record my child reading").click();
+    await page.waitForSelector(".mic.live");
+    await page.waitForTimeout(600);
+    await page.getByLabel("Stop, the reading is finished").click();
+  };
+  await speakLine();
+  await page.waitForSelector(".read-line mark");
+  await shot(page, "16-read-again");
+  await queue(mock, { transcripts: ["One cool morning Isha sees unfamiliar birds beside the lake"] });
+  await speakLine();
+  await page.getByLabel("Next line").waitFor();
+  await shot(page, "17-read-well");
+  await page.getByLabel("Next line").click();
+  await page.goBack();
+  await screen(page, "intro");
+
+  await page.getByLabel("Ask a question about the page").click();
+  await screen(page, "teacher");
+  await queue(mock, { transcripts: ["what is a seed"] });
+  await page.getByLabel("Ask by voice").click();
+  await page.waitForSelector(".mic.live");
+  await page.waitForTimeout(600);
+  await page.getByLabel("Stop, the question is finished").click();
+  await page.waitForSelector(".answer");
+  await shot(page, "18-teacher");
+  await page.waitForTimeout(300);
+  assert.ok(spoken.some((t) => t.startsWith("A seed is")), "the answer was spoken");
+  await page.getByLabel("Go back").click();
+  await screen(page, "intro");
+
+  await page.getByLabel("My child has read the page").click();
+  await childSays(page, mock, "wrong", "ask");
+  await page.waitForSelector(".hint");
+  await shot(page, "19-hint");
+  await childSays(page, mock, "wrong", "ask");
+  await page.waitForSelector(".yellow");
+  await childSays(page, mock, "wrong", "settled");
+
+  // A refresh in the middle loses nothing.
+  await page.reload();
+  await page.locator(".language-tile").first().click();
+  await screen(page, "pick");
+  await shot(page, "20-continue");
+  await page.locator(".card.continue").click();
+  await screen(page, "ask");
+  assert.equal(await page.locator(".dots .missed").count(), 1);
+  await childSays(page, mock, "food", "settled");
+  await page.getByLabel("Next").click();
+  await childSays(page, mock, "a place to rest", "settled");
+  await page.getByLabel("Next").click();
+  await screen(page, "finish");
+  const homeBottom = await page.getByLabel("Choose another page").evaluate((b) => b.getBoundingClientRect().bottom);
+  assert.ok(homeBottom <= 700, "the finish buttons should be visible without scrolling");
+  await shot(page, "21-finish");
+  const download = page.waitForEvent("download");
+  await page.evaluate('Object.defineProperty(navigator, "canShare", { value: () => false })');
+  await page.getByLabel("Share tonight's result").click();
+  await (await download).saveAs("e2e-shots/22-share-card.png");
+  await page.getByLabel("2 more questions").click();
+  await screen(page, "ask");
+  await page.goBack();
+  await screen(page, "pick");
+  assert.equal(await page.locator(".week .done").count(), 1);
+  await page.goBack();
+  await screen(page, "language");
+  assert.deepEqual(errors, []);
+  await close();
+  console.log("PASS  read to me, child reads, teacher, hint, refresh, share, phone Back button");
+}
+
+async function hearLanguages(app: string) {
+  const { page, spoken, errors, close } = await open(app, "English");
+  await page.getByLabel("Go back").click();
+  await screen(page, "language");
+  await page.getByLabel("Hear every language name").click();
+  await page.waitForSelector(".language-tile.now");
+  await page.waitForFunction(() => document.querySelector(".language-tile.now")?.getAttribute("lang") === "ta-IN");
+  assert.ok(spoken.includes("हिन्दी"));
+  assert.deepEqual(errors, []);
+  await close();
+  console.log("PASS  first screen says each language name");
+}
+
+const results = await Promise.allSettled([sampleStory, photoPage, micRefused, tamilLibrary, readAskShare, hearLanguages].map(async (walk, i) => {
   const servers = await serve(i);
   try {
     await walk(servers.app, servers.mock);

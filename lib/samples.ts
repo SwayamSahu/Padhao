@@ -156,8 +156,10 @@ export function sampleLesson(sample: Sample, lang: BaseLang): Lesson {
   const spoken = sample.spoken[lang];
   const clip = (text: string, part: string): Clip => ({ text, lang, id: `${lang}-${sample.id}-${part}` });
   return {
+    id: sample.id,
     title: sample.title,
     lines: sample.lines,
+    lineClips: sample.lines.map((text, i) => ({ text, lang: sample.bookLang, id: `${sample.bookLang}-${sample.id}-line${i + 1}` })),
     bookLang: sample.bookLang,
     summary: clip(spoken.summary, "summary"),
     questions: spoken.questions.map((q, i) => ({

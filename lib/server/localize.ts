@@ -4,6 +4,8 @@ import { PHRASES, type PhraseKey } from "../phrases";
 import { translate } from "../sarvam/mayura";
 import { translateLessonText } from "../sarvam/translate";
 import { SarvamError } from "../sarvam/http";
+import { HINTS } from "../hints";
+import { recall, remember, type TextKind } from "./memory";
 
 export const UI_LABELS = {
   lessons: "Lessons and poems",
@@ -16,6 +18,9 @@ export const UI_LABELS = {
   science: "Science",
   social: "Social Studies",
   languageArts: "Language Arts",
+  myPages: "My pages",
+  continueLesson: "Continue the lesson",
+  practise: "Practise again",
 } as const;
 
 type Labels = Record<keyof typeof UI_LABELS, string>;
@@ -28,7 +33,7 @@ export type LocalizedTopic = {
   title: string;
   summary: string;
   lines: string[];
-  questions: { question: string; reveal: string; learned: string }[];
+  questions: { question: string; hint: string; reveal: string; learned: string }[];
 };
 
 const localeCache = new Map<LanguageCode, Promise<LocaleText>>();
@@ -44,7 +49,7 @@ function cached<K, V>(cache: Map<K, Promise<V>>, key: K, work: () => Promise<V>)
 }
 
 /** Translate evidence lines separately so their indexes stay stable. */
-async function translateMany(texts: string[], language: LanguageCode, kind: "coaching" | "lesson" = "coaching"): Promise<string[]> {
+async function translateMany(texts: string[], language: LanguageCode, kind: TextKind = "coaching"): Promise<string[]> {
   if (language === "en-IN") return texts;
   const result = new Array<string>(texts.length);
   let next = 0;
@@ -52,15 +57,18 @@ async function translateMany(texts: string[], language: LanguageCode, kind: "coa
     for (;;) {
       const index = next++;
       if (index >= texts.length) return;
+      const known = recall(language, kind, texts[index]);
+      if (known) { result[index] = known; continue; }
       if (texts[index].length > (kind === "lesson" ? 2000 : 1000)) {
         throw new SarvamError("failed", "Translation", undefined, "lesson line too long");
       }
       const value = kind === "lesson" ? await translateLessonText(texts[index], language) : await translate(texts[index], language);
       if (!value) throw new SarvamError("failed", "Translation", undefined, "empty translation");
+      remember(language, kind, texts[index], value);
       result[index] = value;
     }
   };
-  await Promise.all(Array.from({ length: Math.min(4, texts.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(6, texts.length) }, worker));
   return result;
 }
 
@@ -85,13 +93,25 @@ function checkScript(texts: string[], language: LanguageCode) {
   }
 }
 
+type Source = { kind: TextKind; text: string };
+const phraseKeys = Object.keys(PHRASES["en-IN"]) as PhraseKey[];
+const labelKeys = Object.keys(UI_LABELS) as (keyof Labels)[];
+const authored = (language: LanguageCode) => language === "hi-IN" || language === "kn-IN" ? PHRASES[language] : null;
+
+/** Every English text behind a language's menus, for translating ahead of time. */
+export const localeSources = (language: LanguageCode): Source[] => [
+  ...(authored(language) ? [] : phraseKeys.map((key): Source => ({ kind: "coaching", text: PHRASES["en-IN"][key] }))),
+  ...[...LIBRARY.map((item) => item.title), ...labelKeys.map((key) => UI_LABELS[key])].map((text): Source => ({ kind: "lesson", text })),
+];
+export const topicSources = (topic: LibraryTopic): Source[] =>
+  [topic.title, topic.summary, ...topic.lines, ...topic.questions.flatMap((q, i) => [q.question, HINTS[topic.id][i], q.reveal, q.learned])]
+    .map((text) => ({ kind: "lesson", text }));
+
 /** Translate the menu once per server process. Existing Hindi/Kannada phrases remain authored. */
 export function localeText(language: LanguageCode): Promise<LocaleText> {
   return cached(localeCache, language, async () => {
-    const base = language === "hi-IN" || language === "kn-IN" ? PHRASES[language] : null;
-    const phraseKeys = Object.keys(PHRASES["en-IN"]) as PhraseKey[];
+    const base = authored(language);
     const titleKeys = LIBRARY.map((item) => item.id);
-    const labelKeys = Object.keys(UI_LABELS) as (keyof Labels)[];
     const phraseSource = base ? [] : phraseKeys.map((key) => PHRASES["en-IN"][key]);
     const [phraseValuesList, menuValues] = await Promise.all([
       translateMany(phraseSource, language),
@@ -113,11 +133,11 @@ export function localizedTopic(topic: LibraryTopic, language: LanguageCode): Pro
   return cached(topicCache, `${topic.id}:${language}`, async () => {
     const original = {
       title: topic.title, summary: topic.summary, lines: topic.lines,
-      questions: topic.questions.map(({ question, reveal, learned }) => ({ question, reveal, learned })),
+      questions: topic.questions.map(({ question, reveal, learned }, i) => ({ question, hint: HINTS[topic.id][i], reveal, learned })),
     };
     if (language === "en-IN") return original;
     const source = [topic.title, topic.summary, ...topic.lines,
-      ...topic.questions.flatMap((item) => [item.question, item.reveal, item.learned])];
+      ...original.questions.flatMap((item) => [item.question, item.hint, item.reveal, item.learned])];
     const values = await translateMany(source, language, "lesson");
     const lines = values.slice(2, 2 + topic.lines.length);
     checkScript([values[1], ...lines], language);
@@ -125,9 +145,10 @@ export function localizedTopic(topic: LibraryTopic, language: LanguageCode): Pro
     return {
       title: values[0], summary: values[1], lines,
       questions: topic.questions.map((_, index) => ({
-        question: values[questionStart + index * 3],
-        reveal: values[questionStart + index * 3 + 1],
-        learned: values[questionStart + index * 3 + 2],
+        question: values[questionStart + index * 4],
+        hint: values[questionStart + index * 4 + 1],
+        reveal: values[questionStart + index * 4 + 2],
+        learned: values[questionStart + index * 4 + 3],
       })),
     };
   });

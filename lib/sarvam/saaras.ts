@@ -1,3 +1,4 @@
+import type { ParentLang } from "../types";
 import { sarvam } from "./http";
 
 const EXT: Record<string, string> = {
@@ -6,8 +7,8 @@ const EXT: Record<string, string> = {
 export const audioType = (type: string) => type.split(";")[0].trim().toLowerCase();
 export const isSupportedAudio = (type: string) => audioType(type) in EXT;
 
-/** Saaras writes down the child's answer. Language is detected, so any home language works. */
-export async function transcribe(audio: Blob): Promise<string> {
+/** Saaras writes down what was said. Without a language it is detected, so any home language works. */
+export async function transcribe(audio: Blob, language: ParentLang | "unknown" = "unknown"): Promise<string> {
   const type = audioType(audio.type);
   const bytes = await audio.arrayBuffer();
   const res = await sarvam<{ transcript?: string | null }>("Saaras", "/speech-to-text", {
@@ -16,7 +17,7 @@ export async function transcribe(audio: Blob): Promise<string> {
       form.append("file", new Blob([bytes], { type }), `answer.${EXT[type] ?? "webm"}`);
       form.append("model", "saaras:v4");
       form.append("mode", "transcribe");
-      form.append("language_code", "unknown");
+      form.append("language_code", language);
       return form;
     },
   });

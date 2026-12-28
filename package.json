@@ -15,6 +15,7 @@
     "e2e": "tsx scripts/e2e.ts",
     "mock": "tsx scripts/mock-sarvam.ts",
     "check": "tsx --env-file=.env.local scripts/check-key.ts",
+    "translate": "tsx --env-file=.env.local scripts/make-translations.ts",
     "audio": "tsx --env-file=.env.local scripts/make-audio.ts"
   },
   "dependencies": {

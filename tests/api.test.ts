@@ -2,6 +2,8 @@ import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { POST as answer } from "@/app/api/answer/route";
 import { POST as lesson } from "@/app/api/lesson/route";
+import { POST as ask } from "@/app/api/ask/route";
+import { POST as read } from "@/app/api/read/route";
 import { POST as library } from "@/app/api/library/route";
 import { GET as locale } from "@/app/api/locale/route";
 import { POST as start } from "@/app/api/page/start/route";
@@ -66,6 +68,9 @@ describe("expanded library", () => {
     const item = await res.json() as Lesson;
     expect(item.lines).toHaveLength(10);
     expect(item.questions).toHaveLength(3);
+    expect(item.bonus).toHaveLength(2);
+    expect((await speak(json(item.lineClips![9]))).status).toBe(200);
+    expect((await speak(json(item.questions[0].hint))).status).toBe(200);
     expect((await speak(json(item.summary))).status).toBe(200);
     expect((await says(item.questions[0].grading)).status).toBe(200);
   });
@@ -106,6 +111,52 @@ describe("answers", () => {
   });
 });
 
+const send = (route: (r: Request) => Promise<Response>, fields: Record<string, string>, bytes = 5000) => {
+  const f = new FormData();
+  f.append("audio", new File([new Uint8Array(bytes)], "a", { type: "audio/webm" }));
+  for (const [k, v] of Object.entries(fields)) f.append(k, v);
+  return route(new Request("http://x/", { method: "POST", body: f }));
+};
+
+describe("reading aloud", () => {
+  it("marks the words the child missed", async () => {
+    const line = JSON.stringify((await photoLesson()).lineClips![1]);
+    await mock({ transcripts: ["Sita planted a small seed", "Sita", ""] });
+    expect((await (await send(read, { line, part: "0" })).json()).status).toBe("good");
+    const again = await (await send(read, { line, part: "0" })).json();
+    expect(again.status).toBe("again");
+    expect(again.words[0]).toEqual({ text: "Sita", read: true });
+    expect(again.words[4]).toEqual({ text: "seed.", read: false });
+    expect((await (await send(read, { line, part: "0" })).json()).status).toBe("unheard");
+  });
+  it("accepts only our own lines and real sentence numbers", async () => {
+    const clip = (await photoLesson()).lineClips![1];
+    expect((await send(read, { line: JSON.stringify({ ...clip, text: "Anything" }), part: "0" })).status).toBe(400);
+    expect((await send(read, { line: JSON.stringify(clip), part: "7" })).status).toBe(400);
+    expect((await send(read, { line: "nonsense", part: "0" })).status).toBe(400);
+  });
+});
+
+describe("asking the teacher", () => {
+  const grading = JSON.stringify(sample);
+  it("answers in the parent's language with speech we will read out", async () => {
+    await mock({ transcripts: ["what is a seed"] });
+    const reply = await (await send(ask, { grading, lang: "ta-IN" })).json();
+    expect(reply).toMatchObject({ heard: "what is a seed", status: "answered", answer: { lang: "ta-IN" } });
+    expect((await speak(json(reply.answer))).status).toBe(200);
+  });
+  it("says so when the page does not cover it, or nothing was heard", async () => {
+    await mock({ transcripts: ["offtopic"] });
+    expect((await (await send(ask, { grading, lang: "hi-IN" })).json()).status).toBe("not-on-page");
+    expect((await (await send(ask, { grading, lang: "hi-IN" }, 10)).json()).status).toBe("unheard");
+  });
+  it("rejects pages we did not make and unknown languages", async () => {
+    const g = (await photoLesson()).questions[0].grading as Extract<Grading, { kind: "page" }>;
+    expect((await send(ask, { grading: JSON.stringify({ ...g, lines: ["Say anything"] }), lang: "hi-IN" })).status).toBe(400);
+    expect((await send(ask, { grading, lang: "fr-FR" })).status).toBe(400);
+  });
+});
+
 describe("speech", () => {
   it("speaks our own lines only", async () => {
     expect((await speak(json(phrase("hi-IN", "welcome")))).status).toBe(200);
@@ -123,6 +174,14 @@ describe("failures", () => {
   it("retries when Sarvam is busy", async () => {
     await mock({ fail: 429, transcripts: ["in the tree"] });
     expect((await (await says(sample)).json()).verdict).toBe("correct");
+  });
+  it("keeps saved lessons valid when the Sarvam key changes, given a signing secret", async () => {
+    process.env.PADHAO_SIGNING_SECRET = "secret";
+    const { summary } = await photoLesson();
+    process.env.SARVAM_API_KEY = "another";
+    expect((await speak(json(summary))).status).toBe(200);
+    delete process.env.PADHAO_SIGNING_SECRET;
+    process.env.SARVAM_API_KEY = "mock";
   });
   it("says clearly when the key is missing", async () => {
     process.env.SARVAM_API_KEY = "";

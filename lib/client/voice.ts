@@ -12,7 +12,15 @@ export class Voice {
   private stopCurrent: () => void = () => {};
   private urls = new Map<string, Promise<string | null>>();
   private manifest: Promise<Record<string, string>> | null = null;
+  private pace = 1;
+  private pacing = false;
   onSpeaking: (speaking: boolean) => void = () => {};
+
+  /** Speed for reading a page aloud. Coaching always keeps its normal speed. */
+  setPace(pace: number) {
+    this.pace = pace;
+    if (this.pacing && this.audio) this.audio.playbackRate = pace;
+  }
 
   /** Call from a tap. */
   unlock() {
@@ -28,14 +36,19 @@ export class Voice {
     await Promise.all([worker(), worker()]);
   }
 
-  /** Speaks each line. Resolves false if something else interrupted it. */
-  async say(clips: Clip[]): Promise<boolean> {
+  /** Speaks each line, announcing its position. Resolves false if something else interrupted it. */
+  async say(clips: Clip[], options: { onLine?: (index: number) => void; paced?: boolean } = {}): Promise<boolean> {
     this.stop();
     const run = this.run;
+    this.pacing = options.paced ?? false;
     this.onSpeaking(true);
-    for (const clip of clips) {
-      const url = await this.url(clip);
+    for (const [i, clip] of clips.entries()) {
+      // Fetch the next line during this one, so there is no gap between them.
+      const loading = this.url(clip);
+      if (clips[i + 1]) void loading.then(() => { if (run === this.run) void this.url(clips[i + 1]); });
+      const url = await loading;
       if (run !== this.run) return false;
+      options.onLine?.(i);
       if (url) await this.playUrl(url);
       else await this.speakWithPhone(clip);
       if (run !== this.run) return false;
@@ -61,6 +74,7 @@ export class Voice {
   }
 
   private async load(clip: Clip): Promise<string> {
+    if (clip.src) return clip.src;
     if (clip.id) {
       this.manifest ??= fetch("/audio/manifest.json").then((r) => r.json()).catch(() => ({}));
       if ((await this.manifest)[clip.id] === clip.text) return `/audio/${clip.id}.mp3`;
@@ -79,6 +93,7 @@ export class Voice {
       this.stopCurrent = () => { audio.pause(); done(); };
       audio.onended = audio.onerror = done;
       audio.src = url;
+      audio.defaultPlaybackRate = audio.playbackRate = this.pacing ? this.pace : 1;
       audio.play().catch(done);
     });
   }
@@ -93,7 +108,7 @@ export class Voice {
       const line = new SpeechSynthesisUtterance(clip.text);
       line.voice = voice;
       line.lang = voice.lang;
-      line.rate = 0.9;
+      line.rate = this.pacing ? 0.9 * this.pace : 0.9;
       // Some browsers never fire "end", so don't wait forever.
       const timer = setTimeout(() => done(), 3000 + clip.text.length * 130);
       const done = () => { clearTimeout(timer); this.stopCurrent = () => {}; resolve(); };
