@@ -141,6 +141,7 @@ export function Padhao() {
 
   function leave() {
     visit.current++;
+    if (screen.name === "preview") URL.revokeObjectURL(screen.photo.url);
     mic.cancel();
     hush();
   }
@@ -239,7 +240,6 @@ export function Padhao() {
   async function openPreview(file: File, bookLang: BookLang) {
     leave();
     const mine = visit.current;
-    if (screen.name === "preview") URL.revokeObjectURL(screen.photo.url);
     const unclear = await photoLooksUnclear(file);
     if (mine !== visit.current) return;
     remember((s) => ({ ...s, bookLang }));

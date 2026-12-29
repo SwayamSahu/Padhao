@@ -228,7 +228,7 @@ async function readAskShare(app: string, mock: string) {
   const speakLine = async () => {
     await page.getByLabel("Record my child reading").click();
     await page.waitForSelector(".mic.live");
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(900);
     await page.getByLabel("Stop, the reading is finished").click();
   };
   await speakLine();

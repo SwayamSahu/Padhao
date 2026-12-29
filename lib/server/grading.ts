@@ -8,7 +8,7 @@ const gradingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("sample"), sampleId: z.string(), index: z.number().int().min(0) }),
   z.object({
     kind: z.literal("page"), lines: z.array(z.string()).max(60),
-    question: z.string(), expected: z.string(), sig: z.string(),
+    question: z.string(), expected: z.string(), sig: z.string().length(43),
   }),
 ]);
 

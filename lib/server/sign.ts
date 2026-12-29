@@ -10,6 +10,7 @@ export const sign = (...parts: string[]): string =>
   createHmac("sha256", `padhao:${process.env.PADHAO_SIGNING_SECRET?.trim() || apiKey()}`).update(JSON.stringify(parts)).digest("base64url");
 
 export function verify(sig: string, ...parts: string[]): boolean {
+  if (sig.length !== 43) return false;
   const a = Buffer.from(sig);
   const b = Buffer.from(sign(...parts));
   return a.length === b.length && timingSafeEqual(a, b);
